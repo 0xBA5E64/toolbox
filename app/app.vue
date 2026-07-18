@@ -1,6 +1,6 @@
 <template>
-  <div>
+  <NuxtLayout name="offwhite">
     <NuxtRouteAnnouncer />
-    <NuxtWelcome />
-  </div>
+    <NuxtPage />
+  </NuxtLayout>
 </template>
