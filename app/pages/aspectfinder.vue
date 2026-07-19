@@ -1,150 +1,172 @@
+<script setup lang="ts">
+// const {
+//   ratio_max = 32
+// } = defineProps<{
+//   ratio_max?: number
+// }>()
 
-<script setup>
-  onMounted(()=> { 
-     
-    // Generate the HTML grid to show all aspect ratios
-    // returns an element to be appended to the DOM
-    const genRatioGrid = (max_ratio) => {
+const image_width = ref<number>(1)
+const image_height = ref<number>(1)
+const ratio_max = ref<number>(32)
 
-      const rg_root_element = document.createElement('div');
-      rg_root_element.classList = ('ratio-grid');
-      rg_root_element.style.display = "inline-grid";
-      rg_root_element.style.gridTemplateColumns = "auto ".repeat(max_ratio);
+const alert_message = ref<string>("")
 
-      for(let y = 1; y<=max_ratio; y++) {
-        for(let x = 1; x<=max_ratio; x++) {
-          const rg_cel_element = document.createElement('td');
-            const rg_ratio_element = document.createElement('div');
-            rg_ratio_element.classList.add('ratio');
-              const rg_label_element = document.createElement('span');
-              rg_label_element.innerText = `${x}:${y}`;
-              rg_ratio_element.appendChild(rg_label_element)
-            rg_root_element.appendChild(rg_ratio_element)
-        }
-      }
-      return rg_root_element;
+
+class Ratio {
+  constructor(
+    public x: number,
+    public y: number
+  ) { }
+
+  readonly error = ref<number>(0);
+  readonly color = ref<string | undefined>(undefined);
+
+  toString() {
+    return `${this.x}:${this.y}`
+  }
+}
+
+interface AccuracyRank {
+  i: number;
+  x: number;
+  y: number;
+  error: number;
+}
+
+// Create a sorted list of the error per each aspect-ratio
+const createAccuracyRanking = (max_ratio = 32, ratio_input: number) => {
+
+  const ranked_list: AccuracyRank[] = []
+  let i = 0
+  for (let iy = 1; iy <= max_ratio; iy++) {
+    for (let ix = 1; ix <= max_ratio; ix++) {
+      ranked_list.push({
+        i: i++,
+        x: ix,
+        y: iy,
+        error: Math.abs(ratio_input - (ix / iy))
+      })
     }
+  }
 
-    // Create a sorted list of the error per each aspect-ratio
-    const createAccuracyRanking = (max_ratio = 32, ratio_input) => {
+  ranked_list.sort((a, b) => { return a.error - b.error }) // Sort list based on error value: low to high
+  // console.log(ranked_list) // Debug, very useful though, so leave this here for the forseeable future
+  return ranked_list;
+}
 
-      const ranked_list = []
-      let i = 0
-      for(let iy = 1; iy<=max_ratio; iy++) {
-        for(let ix = 1; ix<=max_ratio; ix++) {
-          ranked_list.push({
-            i: i++,
-            x: ix,
-            y: iy,
-            error: Math.abs(ratio_input - ( ix / iy ))
-          })
-        }
-      }
+// Render the top "ratio_count" ratios on the RatioGrid DOM element
+const visualizeAccuracyRanking = (ratios: Ratio[], ranked_list: AccuracyRank[], ratio_count = 16, filter_repetition = true) => {
 
-      ranked_list.sort((a, b) => { return a.error - b.error }) // Sort list based on error value: low to high
-      // console.log(ranked_list) // Debug, very useful though, so leave this here for the forseeable future
-      return ranked_list;
-    }
+  for (const ratio of ratios) {
+    ratio.error.value = 0
+    ratio.color.value = undefined
+  }
 
-    const COMMON_RATIOS = [
-      { value:     4/3,    name: "4:3 - Standard \"Fullscreen\" format"},
-      { value:    16/9,    name: "16:9 - Standard \"Widescreen\" format"},
-      { value:    21/9,    name: "21:9 - Commonly advertised \"Ultrawide\" aspect ratio for Computer monitors"},
-      { value:    32/9,    name: "32:9 - Commonly advertised \"Super\"-\"Ultrawide\" aspect ratio for Computer monitors"},
-      { value:    48/9,    name: "Triple 16:9 monitor setup, sometimes branded as \"AMD Eyefinity\" or \"Nvidia Surround\""},
-      { value:  2.39/1,    name: "2.39 - \"Cinescope\" aspect ratio, common in film"},
-      { value:  2.35/1,    name: "2.35 - \"Scope\" format, often misstakenly confused for 2.39 Cinescope"},
-      { value: 1.375/1,    name: "1.375 - Academy Ratio"},
-      { value:  3440/1440, name: "Common 1440p \"21:9\" Ultrawide (3440x1440)"},
-      { value:  2560/1080, name: "Common 1080p \"21:9\" Ultrawide (2560x1080)"},
-    ]
+  for (let i = 0; i < ratio_count; i++) {
+    const ranking = ranked_list[i]!;
+    const last_ranking = ranked_list[i - 1];
 
-    const rankRatioList = (ratio_list, input_ratio) => {
 
-      ratio_list.forEach(ratio => {
-        ratio.error = Math.abs(input_ratio - ratio.value)
-      });
-      ratio_list.sort((a, b) => { return a.error - b.error }) // Sort list based on error value: low to high
-      return ratio_list;
-    }
-
-    // Render the top "ratio_count" ratios on the RatioGrid DOM element
-    const visualizeAccuracyRanking = (ranked_list, grid_element, ratio_count = 16, filter_repetition = true) => {
-
-      grid_element.querySelectorAll('.ratio').forEach((ratio_element) => {ratio_element.style.background = 'white'})
-
-      for(let i = 0; i<ratio_count; i++) {
-        // Filter out potential repeating occurances of aspect ratios, eg: 4:3 -> 8:6 -> 12:9
-        // Usually, the user will be looking for the lowest-numbered aspect ratio you can get, so this is the default.
-        // TODO: Filter out potential edgecases, such as 18:9 being more commonly desired than 2:1
-        if(filter_repetition && i>=1) {
-          if (ranked_list[i].error == ranked_list[i-1].error) {
-            continue
-          }
-        }
-        const ratio_element = grid_element.querySelectorAll('.ratio')[ranked_list[i].i];
-        ratio_element.style.background = `rgb(${((i/ratio_count))*255}, ${(1-(i/ratio_count))*255}, 0)`;
-        // 1-(i/ratio_count) 1 -> 0
+    // Filter out potential repeating occurances of aspect ratios, eg: 4:3 -> 8:6 -> 12:9
+    // Usually, the user will be looking for the lowest-numbered aspect ratio you can get, so this is the default.
+    // TODO: Filter out potential edgecases, such as 18:9 being more commonly desired than 2:1
+    if (filter_repetition && i >= 1) {
+      if (ranking.error === last_ranking?.error) {
+        continue
       }
     }
+    const ratio = ratios[ranking.i];
 
-    const ratio_grid = genRatioGrid(32);
-    document.body.appendChild(ratio_grid)
-
-    const computeInputRatio = () => {
-      // Parse input and calculate decimal aspect-ratio
-      const x_in = parseInt(document.querySelector("#src-x").value)
-      const y_in = parseInt(document.querySelector("#src-y").value)
-      const ratio = x_in / y_in
-      if (ratio === NaN ) { return }
-      return ratio
+    if (!ratio) {
+      throw new Error("when visualizing the accuracy, didn't find a ratio value")
     }
 
-    const updateRatioView = () => {
-      const input_ratio = computeInputRatio()
-      const best_ratios = createAccuracyRanking(32, input_ratio)
-      const common_ratio_ratings = rankRatioList(COMMON_RATIOS, input_ratio)
-      // Visual Output
-      visualizeAccuracyRanking(best_ratios, ratio_grid, 3)
+    ratio.error.value = ranking.error
+    ratio.color.value = `rgb(${((i / ratio_count)) * 255}, ${(1 - (i / ratio_count)) * 255}, 0)`;
 
-      // Text output
-      let output = [];
-      if (best_ratios[0].error == 0) {
-        output.push(`Got an exact match for ${best_ratios[0].x}:${best_ratios[0].y}`)
-      } else {
-        output.push(`Got a ${((1-best_ratios[0].error)*100)}% match for ${best_ratios[0].x}:${best_ratios[0].y}`)
+    // 1-(i/ratio_count) 1 -> 0
+  }
+}
 
-        // Check if an exact resolution can be suggested at the closest aspect ratio.
-        // If so, add it to output.
-        const x_in = parseInt(document.querySelector("#src-x").value)
-        const y_in = parseInt(document.querySelector("#src-y").value)
-        const corrected_x = parseFloat( ( y_in / best_ratios[0].y ) * best_ratios[0].x )
-        const corrected_y = parseFloat( ( x_in / best_ratios[0].x ) * best_ratios[0].y )
-        if (corrected_x % 1 == 0) { output.push(`An exact match at this resolution would be <i>${corrected_x}</i> x ${y_in}`) }
-        if (corrected_y % 1 == 0) { output.push(`An exact match at this resolution would be ${x_in} x <i>${corrected_y}</i>`) }
-      }
-      document.querySelector("#alert").innerHTML = output.join('<br>')
+
+
+const updateRatioView = (ratios: Ratio[], width: number, height: number) => {
+
+
+  const input_ratio = width / height
+  const best_ratios = createAccuracyRanking(32, input_ratio)
+  // Visual Output
+  visualizeAccuracyRanking(ratios, best_ratios, 3)
+
+  const best_ratio = best_ratios[0]
+
+  if (!best_ratio) {
+    throw new Error("possibly_best_ratio is undefined")
+  }
+
+  // Text output
+  let output = [];
+  if (best_ratio.error === 0) {
+    output.push(`Got an exact match for ${best_ratio.x}:${best_ratio.y}`)
+  } else {
+    output.push(`Got a ${((1 - best_ratio.error) * 100)}% match for ${best_ratio.x}:${best_ratio.y}`)
+
+    // Check if an exact resolution can be suggested at the closest aspect ratio.
+    // If so, add it to output.
+
+    const x_in = width
+
+    const y_in = height
+
+    const corrected_x = (y_in / best_ratio.y) * best_ratio.x
+    const corrected_y = (x_in / best_ratio.x) * best_ratio.y
+    if (corrected_x % 1 === 0) { output.push(`An exact match at this resolution would be <i>${corrected_x}</i> x ${y_in}`) }
+    if (corrected_y % 1 === 0) { output.push(`An exact match at this resolution would be ${x_in} x <i>${corrected_y}</i>`) }
+  }
+
+  alert_message.value = output.join('<br>')
+}
+
+
+
+let ratios = computed<Ratio[]>(() => {
+  const ratios = []
+  for (let y = 1; y <= ratio_max.value; y++) {
+    for (let x = 1; x <= ratio_max.value; x++) {
+      ratios.push(new Ratio(x, y))
     }
+  }
 
-    document.querySelector("#finger").addEventListener('click', updateRatioView )
-    document.querySelector("#src-x").addEventListener('change', updateRatioView )
-    document.querySelector("#src-y").addEventListener('change', updateRatioView )
+  return ratios
+})
 
-
-  })
-
+watch([ratios, image_width, image_height], ([ratios, image_width, image_height]) => {
+  updateRatioView(ratios, image_width, image_height)
+})
 </script>
 
 <template>
-  <input type="number" min="1" id="src-x" placeholder="Image Width (X)">
-  <input type="number" min="1" id="src-y" placeholder="Image Height (Y)">
-  <button id="finger">Calc!</button>
-  <p id="alert"></p>
+
+  <input type="number" min="1" placeholder="Image Width (X)" v-model="image_width">
+  <input type="number" min="1" placeholder="Image Height (Y)" v-model="image_height">
+  <input type="number" min="1" placeholder="Ratio max" v-model="ratio_max">
+
+  <p id="alert" v-html="alert_message"></p>
+
+  <div id="ratio-atlas">
+    <div class="ratio" v-for="ratio in ratios" :style="{ background: ratio.color.value }">
+      <!-- <span :style="`font-size: ${4 / ratio.toString().length}em`">{{ ratio }}</span> -->
+      <!-- <span :style="{fontSize: `${4 / ratio.toString().length}em`}">{{ ratio }}</span> -->
+      <span>{{ ratio }}</span>
+    </div>
+  </div>
+
 </template>
 
 <style>
-
-.ratio-grid {
+#ratio-atlas {
+  display: inline-grid;
+  grid-template-columns: repeat(v-bind(ratio_max), auto);
   border: solid gray 1px;
   padding: 2px;
   border-radius: 4px;
@@ -154,7 +176,7 @@
   width: 32px;
   height: 32px;
   font-size: 12px;
-  font-family: 'Courier New', Courier, monospace;
+  font-family: 'Iosevka', monospace;
   font-weight: bold;
   background: #00F2;
   margin: 1px;
@@ -171,5 +193,4 @@
 .ratio span {
   transform: rotate(-45deg);
 }
-
 </style>
